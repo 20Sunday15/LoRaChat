@@ -441,12 +441,12 @@ export default function App() {
 
   // ============ 渲染 ============
   const TABS = [
-    { key: 'chat', label: '微信' },
+    { key: 'chat', label: '聊天' },
     { key: 'contacts', label: '通讯录' },
     { key: 'discover', label: '发现' },
     { key: 'me', label: '我' },
   ];
-  const TITLES = { chat: '微信', contacts: '通讯录', discover: '发现', me: '我' };
+  const TITLES = { chat: '聊天', contacts: '通讯录', discover: '发现', me: '我' };
 
   let content = null;
   if (tab === 'chat') {
@@ -562,7 +562,7 @@ export default function App() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>连接状态</Text>
           <Text style={styles.conn}>{useLan ? lanStatus : netStatus}</Text>
-          <Text style={styles.conn}>好友码就是你的「微信号」，把码告诉朋友就能加好友。</Text>
+          <Text style={styles.conn}>把你的好友码告诉朋友，就能加上好友。</Text>
         </View>
       </ScrollView>
     );
