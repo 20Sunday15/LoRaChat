@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 // 版本清单地址（等托管建好后填真实地址）
-export const VERSION_JSON_URL = 'https://raw.githubusercontent.com/lorachat/updates/main/version.json';
+export const VERSION_JSON_URL = 'https://cdn.jsdelivr.net/gh/20Sunday15/LoRaChat@main/version.json';
 
 export interface UpdateInfo {
   versionCode: number;
