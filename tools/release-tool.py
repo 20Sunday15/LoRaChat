@@ -94,6 +94,38 @@ def generate_release(path, version_code, version_name, note, url, out_dir):
     return dst, json.dumps(info, ensure_ascii=False, indent=2)
 
 
+GH = 'D:/dev/gh/bin/gh.exe'
+GIT = 'D:/dev/mingit/cmd/git.exe'
+PROJECT = 'D:/dev/projects/LoRaChat'
+REPO = '20Sunday15/LoRaChat'
+
+
+def publish_to_github(p, vc, vn, note):
+    """一键发布：上传 GitHub Release + 更新 version.json + 推仓库（App 端靠 jsDelivr 读 version.json）"""
+    tag = 'v' + vn
+    name = 'LoRaChat-v' + vn + ('.ipa' if p.lower().endswith('.ipa') else '.apk')
+    staged = os.path.join(PROJECT, 'apk', name)
+    os.makedirs(os.path.dirname(staged), exist_ok=True)
+    shutil.copy2(p, staged)
+    url = 'https://github.com/' + REPO + '/releases/download/' + tag + '/' + name
+    msg = []
+    r1 = subprocess.run([GH, 'release', 'create', tag, staged, '--title', 'LoRaChat ' + tag, '--notes', note],
+                        cwd=PROJECT, capture_output=True, text=True, timeout=300)
+    msg.append('release: ' + (r1.stdout.strip().splitlines()[-1] if r1.stdout.strip() else r1.stderr.strip()))
+    info = {'versionCode': int(vc) if str(vc).isdigit() else 0, 'versionName': vn, 'note': note}
+    if p.lower().endswith('.ipa'):
+        info['ipaUrl'] = url
+    else:
+        info['apkUrl'] = url
+    with io.open(os.path.join(PROJECT, 'version.json'), 'w', encoding='utf-8') as f:
+        json.dump(info, f, ensure_ascii=False, indent=2)
+    r2 = subprocess.run([GIT, 'add', 'version.json'], cwd=PROJECT, capture_output=True, text=True, timeout=60)
+    r3 = subprocess.run([GIT, 'commit', '-m', 'release ' + tag], cwd=PROJECT, capture_output=True, text=True, timeout=60)
+    r4 = subprocess.run([GIT, 'push'], cwd=PROJECT, capture_output=True, text=True, timeout=300)
+    msg.append('git: ' + (r4.stdout.strip().splitlines()[-1] if r4.stdout.strip() else r4.stderr.strip()))
+    return url, '\n'.join(msg)
+
+
 if '--test' in sys.argv:
     apk = sys.argv[sys.argv.index('--test') + 1] if len(sys.argv) > sys.argv.index('--test') + 1 else ''
     if not apk or not os.path.isfile(apk):
@@ -146,6 +178,9 @@ class App:
         tk.Button(root, text='生成发布包', command=self.do_release, bg='#2f6fe0', fg='white',
                   font=('微软雅黑', 12, 'bold'), padx=20, pady=6).pack(pady=10)
 
+        tk.Button(root, text='一键发布到 GitHub（App 自动弹更新）', command=self.do_publish, bg='#188a3c', fg='white',
+                  font=('微软雅黑', 12, 'bold'), padx=20, pady=6).pack(pady=4)
+
         self.result_var = scrolledtext.ScrolledText(root, height=8, state='disabled')
         self.result_var.pack(fill='both', expand=True, padx=16, pady=(4, 14))
 
@@ -187,6 +222,31 @@ class App:
         self.log('下一步：把「发布包」文件夹里的两个文件上传到托管，')
         self.log('version.json 放到 App 检查的那个地址，App 端就会弹更新。')
         messagebox.showinfo('完成', '发布包已生成：' + chr(10) + dst)
+
+    def do_publish(self):
+        p = self.path_var.get()
+        if not p or not os.path.isfile(p):
+            messagebox.showwarning('提示', '先选一个 APK 或 IPA 文件')
+            return
+        vc = self.vc_var.get().strip()
+        vn = self.vn_var.get().strip()
+        note = self.note_var.get('1.0', 'end').strip()
+        if not vc.isdigit() or int(vc) <= 0:
+            messagebox.showwarning('提示', '版本号要是正整数（每次发布 +1）')
+            return
+        if not note:
+            messagebox.showwarning('提示', '写一句更新说明，App 弹窗会显示它')
+            return
+        self.log('正在发布到 GitHub ...')
+        try:
+            url, detail = publish_to_github(p, vc, vn, note)
+            self.log('发布完成！')
+            self.log('下载地址：' + url)
+            self.log('App 端联网后（jsDelivr 缓存约 1-2 分钟）就会弹更新公告。')
+            messagebox.showinfo('发布完成', '已发布 v' + vn + chr(10) + 'App 端稍后自动弹更新')
+        except Exception as e:
+            self.log('发布失败：' + str(e))
+            messagebox.showerror('发布失败', str(e))
 
     def log(self, text):
         self.result_var.configure(state='normal')
