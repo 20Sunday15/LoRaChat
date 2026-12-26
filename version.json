@@ -2,6 +2,6 @@
   "versionCode": 13,
   "versionName": "2.1",
   "note": "修复消息收发不互通、录音崩溃，聊天页加头像，加连接状态条",
-  "apkUrl": "",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/20Sunday15/LoRaChat@main/apk/LoRaChat-arm64-v2.1.apk",
   "ipaUrl": ""
 }
