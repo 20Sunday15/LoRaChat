@@ -12,11 +12,16 @@ export interface UpdateInfo {
   ipaUrl?: string; // 苹果下载地址
 }
 
-/** 当前 App 的 versionCode（从 native 读） */
+/** 当前 App 的 versionCode（SDK 58 已移除 nativeBuildVersion，改读 platform.android.versionCode） */
 export function myVersionCode(): number {
   try {
-    const v = (Constants as any).nativeBuildVersion;
-    return typeof v === 'number' ? v : parseInt(String(v ?? '0'), 10) || 0;
+    const c = Constants as any;
+    const v = c.platform && c.platform.android && c.platform.android.versionCode;
+    if (v != null) {
+      const n = Number(v);
+      if (n > 0) return n;
+    }
+    return 0;
   } catch {
     return 0;
   }

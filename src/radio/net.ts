@@ -3,11 +3,6 @@ import mqtt from 'mqtt';
 // 免费公共 MQTT 中转（EMQX），WebSocket 加密端口
 const BROKER = 'wss://broker.emqx.io:8084/mqtt';
 
-/**
- * 互联网节点：连公共 MQTT 中转。
- * 每个人的好友码 = 订阅地址（lorachat/{code}），消息发到对方的地址，
- * 内容都是端到端加密的密文，中转只能看到乱码。
- */
 export class NetNode {
   private client: any = null;
   onMessage: (msg: any) => void = () => {};
@@ -21,12 +16,11 @@ export class NetNode {
       connectTimeout: 10000,
     });
     this.client.on('connect', () => {
-      this.client.subscribe('lorachat/' + myCode);
+      this.client.subscribe('lorachat/' + myCode, { qos: 0 });
       this.onStatus('在线（互联网中转）');
     });
     this.client.on('reconnect', () => this.onStatus('重连中…'));
     this.client.on('close', () => this.onStatus('离线'));
-    this.client.on('error', () => this.onStatus('中转连接失败'));
     this.client.on('message', (topic: string, payload: any) => {
       try { this.onMessage(JSON.parse(payload.toString())); } catch {}
     });
