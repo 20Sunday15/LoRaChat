@@ -1,5 +1,11 @@
 import { Buffer } from 'buffer';
 if (typeof global.Buffer === 'undefined') global.Buffer = Buffer;
+// mqtt.js 在 React Native 里缺这些全局对象，不补会导致连不上中转、消息收发失败
+if (typeof global.process === 'undefined') {
+  global.process = { env: {}, browser: true, version: '', nextTick: (fn, ...args) => setTimeout(() => fn(...args), 0) };
+}
+if (typeof global.setImmediate === 'undefined') global.setImmediate = (fn) => setTimeout(fn, 0);
+if (typeof global.clearImmediate === 'undefined') global.clearImmediate = (id) => clearTimeout(id);
 
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +24,6 @@ import { encrypt, decrypt } from './src/crypto/cipher';
 import { LanNode } from './src/radio/lan';
 import { NetNode } from './src/radio/net';
 import { prepareImage, ImgCollector } from './src/protocol/img';
-import { useAudioRecorder, RecordingPresets, AudioModule, useAudioPlayer } from 'expo-audio';
 import * as FileSystem from 'expo-file-system';
 import { Linking } from 'react-native';
 import { checkUpdate } from './src/update/checker';
@@ -47,8 +52,6 @@ export default function App() {
   const netRef = useRef(null);
   const lanRef = useRef(null);
   const imgCollectorRef = useRef(new ImgCollector());
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const voicePlayer = useAudioPlayer(null);
   const [recording, setRecording] = useState(false);
 
   // 好友详情弹窗
@@ -163,7 +166,7 @@ export default function App() {
     if (code.length !== 6) { Alert.alert('好友码是 6 位'); return; }
     if (code === myCode) { Alert.alert('这是你自己的码'); return; }
     sendNet(code, { t: 'req', from: myCode, fromName: nickname.trim() || '我', salt: mySaltRef.current });
-    Alert.alert('已发送好友请求给 ' + code);
+    Alert.alert('已把好友请求发给 ' + code + '。对方打开 App 且在线才能收到。');
     setAddCode('');
   };
 
@@ -269,41 +272,12 @@ export default function App() {
 
   // ---- 语音 ----
   const startRecord = async () => {
-    try {
-      const perm = await AudioModule.requestRecordingPermissionsAsync();
-      if (!perm.granted) { Alert.alert('需要麦克风权限'); return; }
-      await audioRecorder.prepareToRecordAsync();
-      audioRecorder.record();
-      setRecording(true);
-    } catch { Alert.alert('录音没准备好'); }
+    Alert.alert('语音功能暂时关闭，先修崩溃');
   };
 
-  const stopAndSendVoice = async () => {
-    if (!recording) return;
-    setRecording(false);
-    try {
-      await audioRecorder.stop();
-      const uri = audioRecorder.uri;
-      if (!uri || !chatFriend) return;
-      const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
-      const seed = sessionKeyFromHex(chatFriend.sessionKey);
-      const prepared = prepareImage(seed, b64, 2);
-      prepared.frags.forEach((fr) => {
-        const msg = { t: 'voice', from: myCode, imgId: prepared.imgId, nonce: prepared.nonce, dataShards: fr.dataShards, totalShards: fr.totalShards, shardIndex: fr.shardIndex, dataLength: fr.dataLength, payload: fr.payload };
-        if (useLan) lanRef.current?.send(msg); else sendNet(chatFriend.code, msg);
-      });
-      setMsgs((m) => [...m, { mine: true, type: 'voice', voice: b64 }]);
-    } catch {}
-  };
+  const stopAndSendVoice = async () => {};
 
-  const playVoice = async (b64) => {
-    try {
-      const fileUri = FileSystem.cacheDirectory + 'voice-' + Date.now() + '.m4a';
-      await FileSystem.writeAsStringAsync(fileUri, b64, { encoding: FileSystem.EncodingType.Base64 });
-      voicePlayer.replace({ uri: fileUri });
-      voicePlayer.play();
-    } catch {}
-  };
+  const playVoice = async (b64) => {};
 
   const receiveVoice = (msg) => {
     const f = getFriendByCode(msg.from);
@@ -452,6 +426,7 @@ export default function App() {
   if (tab === 'chat') {
     content = (
       <ScrollView style={styles.list}>
+        <Text style={styles.connBanner}>{(useLan ? lanStatus : netStatus)}</Text>
         {sortedFriends.length === 0 && <Text style={styles.empty}>还没有好友，去「通讯录」添加</Text>}
         {sortedFriends.map((f) => (
           <TouchableOpacity key={f.code} style={styles.friendRow} onPress={() => openChat(f)}>
@@ -575,7 +550,15 @@ export default function App() {
           <TouchableOpacity onPress={() => setChatFriend(null)}>
             <Text style={styles.back}>‹ 返回</Text>
           </TouchableOpacity>
-          <Text style={styles.title}>{displayName(chatFriend)}</Text>
+          <View style={styles.chatHeadRow}>
+            <View style={styles.chatAvatar}>
+              <Text style={styles.chatAvatarText}>{displayName(chatFriend).slice(0, 1)}</Text>
+            </View>
+            <View>
+              <Text style={styles.title}>{displayName(chatFriend)}</Text>
+              <Text style={styles.sub}>好友码 {chatFriend.code}</Text>
+            </View>
+          </View>
         </View>
         <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: 16 }}>
           {msgs.length === 0 && <Text style={styles.empty}>开始聊天吧（端到端加密）</Text>}
@@ -597,8 +580,8 @@ export default function App() {
         </ScrollView>
         <View style={styles.inputRow}>
           <TouchableOpacity style={styles.imgBtn} onPress={sendImg}><Text style={styles.imgBtnText}>📷</Text></TouchableOpacity>
-          <TouchableOpacity style={styles.imgBtn} onPressIn={startRecord} onPressOut={stopAndSendVoice}>
-            <Text style={styles.imgBtnText}>{recording ? '🔴' : '🎤'}</Text>
+          <TouchableOpacity style={styles.imgBtn} onPress={startRecord}>
+            <Text style={styles.imgBtnText}>🎤</Text>
           </TouchableOpacity>
           <TextInput style={styles.input} value={chatInput} onChangeText={setChatInput} placeholder="输入消息" placeholderTextColor="#9aa3b2" />
           <TouchableOpacity style={styles.btn} onPress={sendChat}><Text style={styles.btnText}>发送</Text></TouchableOpacity>
@@ -679,6 +662,9 @@ const styles = StyleSheet.create({
   sub: { color: '#d6e4ff', fontSize: 12, marginTop: 2 },
   backDark: { color: '#2f6fe0', fontSize: 14, marginBottom: 8 },
   back: { color: '#fff', fontSize: 16, marginBottom: 4 },
+  chatHeadRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  chatAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.28)', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  chatAvatarText: { color: '#fff', fontSize: 17, fontWeight: 'bold' },
   imgBtn: { paddingHorizontal: 8, justifyContent: 'center' },
   imgBtnText: { fontSize: 24 },
   imgMsg: { width: 160, height: 160, borderRadius: 8 },
@@ -703,6 +689,7 @@ const styles = StyleSheet.create({
   more: { color: '#98a2b3', fontSize: 22, paddingHorizontal: 10 },
   badge: { backgroundColor: '#e05252', color: '#fff', borderRadius: 9, fontSize: 12, paddingHorizontal: 7, paddingVertical: 2, overflow: 'hidden' },
   empty: { color: '#98a2b3', fontSize: 13, marginTop: 12, lineHeight: 19 },
+  connBanner: { backgroundColor: '#fff7e6', color: '#b7791f', fontSize: 12, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, marginBottom: 8, overflow: 'hidden' },
   msgMine: { alignItems: 'flex-end', marginBottom: 10 },
   msgOther: { alignItems: 'flex-start', marginBottom: 10 },
   bubbleMine: { backgroundColor: '#2f6fe0', borderRadius: 12, padding: 10, maxWidth: '80%' },
