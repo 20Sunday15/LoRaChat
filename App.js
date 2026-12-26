@@ -26,7 +26,7 @@ import { NetNode } from './src/radio/net';
 import { prepareImage, ImgCollector } from './src/protocol/img';
 import * as FileSystem from 'expo-file-system';
 import { Linking } from 'react-native';
-import { checkUpdate } from './src/update/checker';
+import { checkUpdate, pickDownloadUrl } from './src/update/checker';
 
 export default function App() {
   const [myCode, setMyCode] = useState('');
@@ -640,7 +640,7 @@ export default function App() {
             <Text style={styles.modalTitle}>发现新版本 {updateInfo ? updateInfo.versionName : ''}</Text>
             <Text style={styles.conn}>更新内容：{updateInfo ? updateInfo.note : ''}</Text>
             <View style={styles.row}>
-              <TouchableOpacity style={styles.btn} onPress={() => { if (updateInfo) Linking.openURL(updateInfo.apkUrl); }}>
+              <TouchableOpacity style={styles.btn} onPress={() => { if (updateInfo) Linking.openURL(pickDownloadUrl(updateInfo)); }}>
                 <Text style={styles.btnText}>去更新</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnGhost} onPress={() => setUpdateInfo(null)}>

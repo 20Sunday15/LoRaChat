@@ -1,16 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-LoRaChat 发布器 —— 管理端终端
-选一个 APK + 填一句更新说明 → 一键生成发布包（APK + version.json）。
-App 端（v1.9+）联网读到 version.json 就会弹「发现新版本」公告。
+LoRaChat 发布器 —— 管理端终端（支持安卓 APK + 苹果 IPA）
+选一个 APK 或 IPA + 填一句更新说明 → 一键生成发布包（安装包 + version.json）。
+App 端联网读到 version.json 就会弹「发现新版本」公告。
+
+用法：双击运行（需要 Python），或打包成 exe。
 """
 import glob
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
 import sys
+import zipfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext
 
@@ -26,10 +30,9 @@ def find_aapt2():
             pass
     return ''
 
-# ---------- 核心逻辑 ----------
 
 def read_apk_version(apk_path):
-    """用 aapt2 读 APK 的 versionName / versionCode；没找到 aapt2 就返回空"""
+    """用 aapt2 读 APK 的 versionName / versionCode"""
     aapt2 = find_aapt2()
     if not aapt2:
         return '', ''
@@ -44,31 +47,59 @@ def read_apk_version(apk_path):
         return '', ''
 
 
-def generate_release(apk_path, version_code, version_name, note, apk_url, out_dir):
-    """生成发布包：out_dir 下放新 APK（改名）+ version.json"""
+def read_ipa_version(ipa_path):
+    """读 IPA 里 Payload/*.app/Info.plist 的版本号"""
+    try:
+        with zipfile.ZipFile(ipa_path) as z:
+            names = [n for n in z.namelist() if n.startswith('Payload/') and n.endswith('.app/Info.plist')]
+            if not names:
+                return '', ''
+            data = z.read(names[0])
+            plist = plistlib.loads(data)
+            vn = str(plist.get('CFBundleShortVersionString', '') or '')
+            vc = str(plist.get('CFBundleVersion', '') or '')
+            return vn, vc
+    except Exception:
+        return '', ''
+
+
+def read_version(path):
+    """按文件类型读版本：APK 用 aapt2，IPA 解包读 Info.plist"""
+    low = path.lower()
+    if low.endswith('.apk'):
+        return read_apk_version(path)
+    if low.endswith('.ipa'):
+        return read_ipa_version(path)
+    return '', ''
+
+
+def generate_release(path, version_code, version_name, note, url, out_dir):
+    """生成发布包：改名安装包 + version.json（安卓 apkUrl / 苹果 ipaUrl）"""
     os.makedirs(out_dir, exist_ok=True)
-    apk_name = 'LoRaChat-v' + (version_name or 'x') + '.apk'
-    dst_apk = os.path.join(out_dir, apk_name)
-    shutil.copy2(apk_path, dst_apk)
+    is_ipa = path.lower().endswith('.ipa')
+    ext = 'ipa' if is_ipa else 'apk'
+    dst = os.path.join(out_dir, 'LoRaChat-v' + (version_name or 'x') + '.' + ext)
+    shutil.copy2(path, dst)
     info = {
         'versionCode': int(version_code) if str(version_code).isdigit() else 0,
         'versionName': version_name,
         'note': note,
-        'apkUrl': apk_url,
     }
+    if is_ipa:
+        info['ipaUrl'] = url
+    else:
+        info['apkUrl'] = url
     with open(os.path.join(out_dir, 'version.json'), 'w', encoding='utf-8') as f:
         json.dump(info, f, ensure_ascii=False, indent=2)
-    return dst_apk, json.dumps(info, ensure_ascii=False, indent=2)
+    return dst, json.dumps(info, ensure_ascii=False, indent=2)
 
-
-# ---------- 测试模式 ----------
 
 if '--test' in sys.argv:
     apk = sys.argv[sys.argv.index('--test') + 1] if len(sys.argv) > sys.argv.index('--test') + 1 else ''
     if not apk or not os.path.isfile(apk):
-        print('需要传入 APK 路径')
+        print('需要传入安装包路径')
         sys.exit(1)
-    vn, vc = read_apk_version(apk)
+    vn, vc = read_version(apk)
     print('versionName:', vn)
     print('versionCode:', vc)
     out = os.path.join(os.path.dirname(apk), '发布包')
@@ -78,22 +109,20 @@ if '--test' in sys.argv:
     sys.exit(0)
 
 
-# ---------- GUI ----------
-
 class App:
     def __init__(self, root):
         self.root = root
-        root.title('LoRaChat 发布器')
-        root.geometry('520x580')
+        root.title('LoRaChat 发布器（安卓 + 苹果）')
+        root.geometry('540x600')
 
         tk.Label(root, text='LoRaChat 发布器', font=('微软雅黑', 16, 'bold')).pack(pady=(14, 2))
-        tk.Label(root, text='选 APK → 填说明 → 生成发布包', fg='#666').pack(pady=(0, 10))
+        tk.Label(root, text='选 APK 或 IPA → 填说明 → 生成发布包', fg='#666').pack(pady=(0, 10))
 
         row1 = tk.Frame(root)
         row1.pack(fill='x', padx=16)
-        tk.Button(row1, text='选择 APK', command=self.pick_apk).pack(side='left')
-        self.apk_var = tk.StringVar()
-        tk.Entry(row1, textvariable=self.apk_var, state='readonly').pack(side='left', fill='x', expand=True, padx=8)
+        tk.Button(row1, text='选择安装包', command=self.pick_file).pack(side='left')
+        self.path_var = tk.StringVar()
+        tk.Entry(row1, textvariable=self.path_var, state='readonly').pack(side='left', fill='x', expand=True, padx=8)
 
         f1 = tk.Frame(root)
         f1.pack(fill='x', padx=16, pady=8)
@@ -110,7 +139,7 @@ class App:
 
         f2 = tk.Frame(root)
         f2.pack(fill='x', padx=16, pady=6)
-        tk.Label(f2, text='APK 下载地址').pack(side='left')
+        tk.Label(f2, text='下载地址').pack(side='left')
         self.url_var = tk.StringVar()
         tk.Entry(f2, textvariable=self.url_var).pack(side='left', fill='x', expand=True, padx=8)
 
@@ -120,22 +149,23 @@ class App:
         self.result_var = scrolledtext.ScrolledText(root, height=8, state='disabled')
         self.result_var.pack(fill='both', expand=True, padx=16, pady=(4, 14))
 
-    def pick_apk(self):
-        p = filedialog.askopenfilename(filetypes=[('APK', '*.apk')])
+    def pick_file(self):
+        p = filedialog.askopenfilename(filetypes=[('安装包', '*.apk *.ipa'), ('APK', '*.apk'), ('IPA', '*.ipa')])
         if not p:
             return
-        self.apk_var.set(p)
-        vn, vc = read_apk_version(p)
+        self.path_var.set(p)
+        vn, vc = read_version(p)
         if vn:
             self.vn_var.set(vn)
         if vc:
             self.vc_var.set(vc)
-        self.log('已读取 APK：版本名 ' + (vn or '?') + '，版本号 ' + (vc or '?'))
+        kind = 'IPA(苹果)' if p.lower().endswith('.ipa') else 'APK(安卓)'
+        self.log('已读取 ' + kind + '：版本名 ' + (vn or '?') + '，版本号 ' + (vc or '?'))
 
     def do_release(self):
-        apk = self.apk_var.get()
-        if not apk or not os.path.isfile(apk):
-            messagebox.showwarning('提示', '先选一个 APK 文件')
+        p = self.path_var.get()
+        if not p or not os.path.isfile(p):
+            messagebox.showwarning('提示', '先选一个 APK 或 IPA 文件')
             return
         vc = self.vc_var.get().strip()
         vn = self.vn_var.get().strip()
@@ -147,8 +177,8 @@ class App:
         if not note:
             messagebox.showwarning('提示', '写一句更新说明，App 弹窗会显示它')
             return
-        out = os.path.join(os.path.dirname(apk), '发布包')
-        dst, js = generate_release(apk, vc, vn, note, url, out)
+        out = os.path.join(os.path.dirname(p), '发布包')
+        dst, js = generate_release(p, vc, vn, note, url, out)
         self.log('发布包已生成：')
         self.log(dst)
         self.log('version.json 内容：')
