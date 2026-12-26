@@ -1,0 +1,44 @@
+name: iOS Build (unsigned IPA)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate iOS native project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Archive app (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -workspace LoRaChat.xcworkspace \
+            -scheme LoRaChat \
+            -configuration Release \
+            -archivePath build/LoRaChat.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -quiet archive
+
+      - name: Package IPA (unsigned)
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -r build/LoRaChat.xcarchive/Products/Applications/LoRaChat.app Payload/
+          zip -qr LoRaChat-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoRaChat-unsigned-ipa
+          path: ios/LoRaChat-unsigned.ipa
