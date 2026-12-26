@@ -441,12 +441,12 @@ export default function App() {
 
   // ============ 渲染 ============
   const TABS = [
-    { key: 'chat', label: '聊天' },
+    { key: 'chat', label: 'LoRaChat' },
     { key: 'contacts', label: '通讯录' },
     { key: 'discover', label: '发现' },
     { key: 'me', label: '我' },
   ];
-  const TITLES = { chat: '聊天', contacts: '通讯录', discover: '发现', me: '我' };
+  const TITLES = { chat: 'LoRaChat', contacts: '通讯录', discover: '发现', me: '我' };
 
   let content = null;
   if (tab === 'chat') {
@@ -616,11 +616,15 @@ export default function App() {
       </View>
       {content}
       <View style={styles.tabbar}>
-        {TABS.map((t) => (
-          <TouchableOpacity key={t.key} style={styles.tabItem} onPress={() => { setTab(t.key); if (t.key !== 'chat') setChatFriend(null); }}>
-            <Text style={[styles.tabLabel, tab === t.key && styles.tabActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
+        {TABS.map((t) => {
+          const unread = friends.reduce((s, f) => s + (f.unread || 0), 0);
+          const label = (t.key === 'chat' && unread > 0) ? (t.label + '(' + unread + ')') : t.label;
+          return (
+            <TouchableOpacity key={t.key} style={styles.tabItem} onPress={() => { setTab(t.key); if (t.key !== 'chat') setChatFriend(null); }}>
+              <Text style={[styles.tabLabel, tab === t.key && styles.tabActive]}>{label}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* 好友详情弹窗 */}
