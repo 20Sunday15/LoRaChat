@@ -1,5 +1,5 @@
 {
-  "versionCode": 13,
+  "versionCode": 20100,
   "versionName": "2.1",
   "note": "修复消息收发不互通、录音崩溃，聊天页加头像，加连接状态条",
   "apkUrl": "https://github.com/20Sunday15/LoRaChat/releases/download/v2.1/LoRaChat-arm64-v2.1.apk",
